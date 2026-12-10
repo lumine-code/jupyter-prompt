@@ -12,8 +12,6 @@ describe("Jupyter prompt independent service edges", () => {
     leases = [];
     if (lumine.packages.isPackageLoaded("jupyter-prompt"))
       await lumine.packages.unloadPackage("jupyter-prompt");
-    // An absent execution facade must not activate another package or a kernel.
-    spyOn(lumine.packages, "requestService").and.resolveTo(null);
     jasmine.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("jupyter-prompt")).mainModule;
   });
