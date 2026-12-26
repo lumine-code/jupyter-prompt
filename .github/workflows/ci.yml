@@ -40,7 +40,7 @@ jobs:
         run: npm pack --dry-run
 
   integration:
-    name: Lumine integration specs on ${{ matrix.os }}
+    name: Lumine integration tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -52,7 +52,6 @@ jobs:
       run:
         shell: bash
     env:
-      LUMINE_JASMINE_REPORTER: list
       LUMINE_DISABLE_SHELLING_OUT_FOR_ENVIRONMENT: "true"
       LUMINE_HOME: ${{ github.workspace }}/jupyter-prompt-spec-home
       XDG_CONFIG_HOME: ${{ github.workspace }}/jupyter-prompt-spec-home
@@ -101,12 +100,12 @@ jobs:
       - name: Install spec dependency packages
         working-directory: lumine
         run: node script/install-spec-packages.js --package ../jupyter-prompt --home "$LUMINE_HOME" --github-env "$GITHUB_ENV"
-      - name: Run the Jasmine spec suite
+      - name: Run the integration tests
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            xvfb-run --auto-servernum npm start -- --test ../jupyter-prompt/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../jupyter-prompt/test/integration
           else
-            npm start -- --test ../jupyter-prompt/spec
+            node script/test-renderer.js ../jupyter-prompt/test/integration
           fi

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 
 async function flush() {
@@ -8,10 +10,10 @@ describe("standalone prompt with the real runtime", () => {
   let prompt;
   let kernel;
   beforeEach(async () => {
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     await lumine.packages.activatePackage("language-python");
     await lumine.packages.activatePackage("jupyter-repl");
-    prompt = (await lumine.packages.activatePackage(path.resolve(__dirname, ".."))).mainModule;
+    prompt = (await lumine.packages.activatePackage(path.resolve(__dirname, "../.."))).mainModule;
   });
   afterEach(async () => {
     await lumine.packages.deactivatePackage("jupyter-prompt");
@@ -47,13 +49,13 @@ describe("standalone prompt with the real runtime", () => {
     store.setExternalKernel(kernel);
     await flush();
     const session = core.mainModule.provideJupyterKernel().getRunningKernels()[0];
-    expect(prompt.getKernelProvider().getActiveKernel()).toBe(session);
+    assert.equal(prompt.getKernelProvider().getActiveKernel(), session);
     lumine.commands.dispatch(lumine.workspace.getElement(), "jupyter-prompt:toggle-focus");
     const panel = prompt.getPromptPanel();
     const run = panel.run("6 * 7");
     await flush();
     const request = kernel.transport.requests[0];
-    expect(request.code).toBe("6 * 7");
+    assert.equal(request.code, "6 * 7");
     const reply = (type, content, channel = "iopub") =>
       request.receive(
         {
@@ -67,14 +69,16 @@ describe("standalone prompt with the real runtime", () => {
     reply("execute_reply", { status: "ok" }, "shell");
     reply("status", { execution_state: "idle" });
     await run;
-    expect(panel.history[0].status).toBe("ok");
+    assert.equal(panel.history[0].status, "ok");
     const outputURI = "lumine://jupyter-repl/output-area";
-    expect(lumine.workspace.getPaneItems().some((item) => item.getURI?.() === outputURI)).toBe(
+    assert.equal(
+      lumine.workspace.getPaneItems().some((item) => item.getURI?.() === outputURI),
       true,
     );
-    expect(lumine.workspace.paneContainerForURI(outputURI) !== lumine.workspace.getCenter()).toBe(
+    assert.equal(
+      lumine.workspace.paneContainerForURI(outputURI) !== lumine.workspace.getCenter(),
       true,
     );
-    expect(kernel.outputStore.outputs[0].data["text/plain"]).toBe("42");
+    assert.equal(kernel.outputStore.outputs[0].data["text/plain"], "42");
   });
 });

@@ -1,20 +1,22 @@
+const { beforeEach, describe, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { CompositeDisposable, Disposable } = require("lumine");
 
-beforeEach(() => {
+beforeEach((t) => {
   for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-    if (!jasmine.isSpy(lumine.shell[method])) spyOn(lumine.shell, method).and.resolveTo();
-  if (!jasmine.isSpy(lumine.application.openWindow))
-    spyOn(lumine.application, "openWindow").and.resolveTo();
+    if (!(typeof lumine.shell[method]?.mock?.callCount === "function"))
+      t.mock.method(lumine.shell, method, async () => {});
+  if (!(typeof lumine.application.openWindow?.mock?.callCount === "function"))
+    t.mock.method(lumine.application, "openWindow", async () => {});
 });
 
 describe("Jupyter prompt independent service edges", () => {
   let main, leases;
   beforeEach(async () => {
-    jasmine.useRealClock();
     leases = [];
     if (lumine.packages.isPackageLoaded("jupyter-prompt"))
       await lumine.packages.unloadPackage("jupyter-prompt");
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("jupyter-prompt")).mainModule;
   });
   afterEach(async () => {
@@ -30,12 +32,16 @@ describe("Jupyter prompt independent service edges", () => {
   function session(id) {
     return { id, generation: 0, isDestroyed: () => false };
   }
-  function execution() {
+  function execution(t) {
     return {
-      execute: jasmine.createSpy("execute through the selected facade").and.resolveTo({
-        accepted: true,
-        done: Promise.resolve({ status: "ok" }),
-      }),
+      execute: t.mock.fn(
+        ((value) => () => {
+          return Promise.resolve(value);
+        })({
+          accepted: true,
+          done: Promise.resolve({ status: "ok" }),
+        }),
+      ),
     };
   }
   async function run() {
@@ -47,19 +53,21 @@ describe("Jupyter prompt independent service edges", () => {
     return panel;
   }
   for (const field of ["kernel", "execution"]) {
-    it(`runs a new prompt through the live ${field} fallback during provider retirement`, async () => {
+    it(`runs a new prompt through the live ${field} fallback during provider retirement`, async (t) => {
       const currentSession = session("current-session");
       const live = {
         kernel: { getActiveKernel: () => currentSession },
-        execution: execution(),
+        execution: execution(t),
       };
       const retiring = {
         kernel: {
-          getActiveKernel: jasmine
-            .createSpy("read the retiring kernel provider")
-            .and.returnValue(session("retiring-session")),
+          getActiveKernel: t.mock.fn(
+            ((value) => () => {
+              return value;
+            })(session("retiring-session")),
+          ),
         },
-        execution: execution(),
+        execution: execution(t),
       };
       const hub = lumine.packages.serviceHub;
       const publications = { registrations: new CompositeDisposable() };
@@ -88,22 +96,22 @@ describe("Jupyter prompt independent service edges", () => {
       publications.registrations.dispose();
       await runDuringRetirement;
 
-      expect(retiring.kernel.getActiveKernel).not.toHaveBeenCalled();
-      expect(retiring.execution.execute).not.toHaveBeenCalled();
-      expect(live.execution.execute).toHaveBeenCalledTimes(1);
-      const [request] = live.execution.execute.calls.argsFor(0);
-      expect(request?.session).toBe(currentSession);
-      expect(request?.generation).toBe(0);
-      expect(request?.code).toBe("6 * 7");
-      expect(panel.history[0]?.status).toBe("ok");
+      assert.equal(retiring.kernel.getActiveKernel.mock.callCount(), 0);
+      assert.equal(retiring.execution.execute.mock.callCount(), 0);
+      assert.equal(live.execution.execute.mock.callCount(), 1);
+      const [request] = live.execution.execute.mock.calls[0].arguments;
+      assert.equal(request?.session, currentSession);
+      assert.ok(request?.generation === 0);
+      assert.equal(request?.code, "6 * 7");
+      assert.equal(panel.history[0]?.status, "ok");
     });
 
     for (const removed of ["newer", "older", "neither"]) {
-      it(`${field} ${removed === "newer" ? "returns to its earlier live facade" : "retains its latest live facade"} when ${removed} edge is withdrawn`, async () => {
+      it(`${field} ${removed === "newer" ? "returns to its earlier live facade" : "retains its latest live facade"} when ${removed} edge is withdrawn`, async (t) => {
         const firstSession = session("first-session");
         const secondSession = session("second-session");
-        const firstExecution = execution();
-        const secondExecution = execution();
+        const firstExecution = execution(t);
+        const secondExecution = execution(t);
         let older, newer, expectedSession, expectedExecution;
         if (field === "kernel") {
           provide("jupyter.execution", firstExecution);
@@ -121,20 +129,24 @@ describe("Jupyter prompt independent service edges", () => {
         if (removed === "older") older.dispose();
         if (removed === "newer") newer.dispose();
         const panel = await run();
-        expect(expectedExecution.execute).toHaveBeenCalledTimes(1);
-        if (expectedExecution.execute.calls.any()) {
-          const request = expectedExecution.execute.calls.mostRecent().args[0];
-          expect(request.session).toBe(expectedSession);
-          expect(request.generation).toBe(0);
-          expect(request.code).toBe("6 * 7");
+        assert.equal(expectedExecution.execute.mock.callCount(), 1);
+        if (expectedExecution.execute.mock.callCount() > 0) {
+          const request = expectedExecution.execute.mock.calls.at(-1).arguments[0];
+          assert.equal(request.session, expectedSession);
+          assert.ok(request.generation === 0);
+          assert.equal(request.code, "6 * 7");
         }
-        expect(panel.history.length).toBe(1);
-        expect(panel.history[0]?.status).toBe("ok");
-        expect(panel.selectListHost.isVisible()).toBe(false);
+        assert.equal(panel.history.length, 1);
+        assert.equal(panel.history[0]?.status, "ok");
+        assert.equal(panel.selectListHost.isVisible(), false);
         if (field === "execution")
-          expect(
-            (expectedExecution === firstExecution ? secondExecution : firstExecution).execute,
-          ).not.toHaveBeenCalled();
+          assert.equal(
+            (expectedExecution === firstExecution
+              ? secondExecution
+              : firstExecution
+            ).execute.mock.callCount(),
+            0,
+          );
       });
     }
   }

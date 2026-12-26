@@ -1,8 +1,9 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("prompt history across workspace windows", () => {
   let main;
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("jupyter-prompt")).mainModule;
   });
   afterEach(async () => {
@@ -10,20 +11,33 @@ describe("prompt history across workspace windows", () => {
     await lumine.workspace.discardEditorWindows();
   });
 
-  it("runs on the prompt window's document without borrowing a session from another window", async () => {
+  it("runs on the prompt window's document without borrowing a session from another window", async (t) => {
     const extra = await lumine.workspace.openEditorWindow({ show: false });
     const item = lumine.workspace.buildTextEditor();
     extra.getEditorContainer().getActivePane().activateItem(item);
     const local = { id: "local", generation: 3, isDestroyed: () => false };
     const global = { ...local, id: "other-window" };
     const provider = {
-      getActiveKernel: jasmine.createSpy("global session").and.returnValue(global),
-      getKernelForItem: jasmine.createSpy("local session").and.returnValues(local, null),
+      getActiveKernel: t.mock.fn(
+        ((value) => () => {
+          return value;
+        })(global),
+      ),
+      getKernelForItem: t.mock.fn(
+        (
+          (values) => () =>
+            values.shift()
+        )([local, null]),
+      ),
     };
-    const execute = jasmine.createSpy("execute").and.resolveTo({
-      accepted: true,
-      done: Promise.resolve({ status: "ok" }),
-    });
+    const execute = t.mock.fn(
+      ((value) => () => {
+        return Promise.resolve(value);
+      })({
+        accepted: true,
+        done: Promise.resolve({ status: "ok" }),
+      }),
+    );
     const sessionLease = main.consumeJupyterKernel(provider);
     const executionLease = main.consumeJupyterExecution({ execute });
     try {
@@ -31,12 +45,18 @@ describe("prompt history across workspace windows", () => {
       const panel = main.getPromptPanel();
       await panel.run("work()");
       await panel.run("no_local_kernel()");
-      expect(provider.getKernelForItem.calls.allArgs()).toEqual([[item], [item]]);
-      expect(provider.getActiveKernel).not.toHaveBeenCalled();
-      expect(execute).toHaveBeenCalledTimes(1);
-      expect(execute.calls.first().args[0].session).toBe(local);
-      expect(execute.calls.first().args[0].generation).toBe(3);
-      expect(panel.history.map((entry) => entry.code)).toEqual(["work()"]);
+      assert.deepEqual(
+        provider.getKernelForItem.mock.calls.map((call) => call.arguments),
+        [[item], [item]],
+      );
+      assert.equal(provider.getActiveKernel.mock.callCount(), 0);
+      assert.equal(execute.mock.callCount(), 1);
+      assert.equal(execute.mock.calls.at(0).arguments[0].session, local);
+      assert.equal(execute.mock.calls.at(0).arguments[0].generation, 3);
+      assert.deepEqual(
+        panel.history.map((entry) => entry.code),
+        ["work()"],
+      );
     } finally {
       executionLease.dispose();
       sessionLease.dispose();
@@ -50,21 +70,24 @@ describe("prompt history across workspace windows", () => {
     const extra = await lumine.workspace.openEditorWindow({ show: false });
     lumine.commands.dispatch(extra.getElement(), "jupyter-prompt:toggle-focus");
     const second = main.getPromptPanel();
-    expect(second).not.toBe(first);
-    expect(second.selectList.getElement().ownerDocument).toBe(extra.getDocument());
-    expect(second.history).toBe(first.history);
+    assert.notEqual(second, first);
+    assert.equal(second.selectList.getElement().ownerDocument, extra.getDocument());
+    assert.equal(second.history, first.history);
     second.addToHistory("second entry");
     await lumine.views.getNextUpdatePromise();
-    expect(first.selectList.getItems().map((entry) => entry.code)).toEqual([
-      "second entry",
-      "first entry",
-    ]);
-    expect(first.history.map((entry) => entry.id)).toEqual([2, 1]);
+    assert.deepEqual(
+      first.selectList.getItems().map((entry) => entry.code),
+      ["second entry", "first entry"],
+    );
+    assert.deepEqual(
+      first.history.map((entry) => entry.id),
+      [2, 1],
+    );
     await lumine.workspace.closeEditorWindow(extra);
-    expect(second.destroyed).toBeTrue();
+    assert.equal(second.destroyed, true);
     lumine.commands.dispatch(lumine.workspace.getElement(), "jupyter-prompt:toggle-focus");
-    expect(main.getPromptPanel()).toBe(first);
-    expect(first.history.length).toBe(2);
+    assert.equal(main.getPromptPanel(), first);
+    assert.equal(first.history.length, 2);
   });
   it("hides an already focused auxiliary prompt from the same command", async () => {
     const extra = await lumine.workspace.openEditorWindow({ show: false });
@@ -73,6 +96,6 @@ describe("prompt history across workspace windows", () => {
     await panel.selectListHost.show();
     panel.selectList.getQueryEditor().getElement().focus();
     lumine.commands.dispatch(extra.getElement(), "jupyter-prompt:toggle-focus");
-    expect(panel.selectListHost.isVisible()).toBeFalse();
+    assert.equal(panel.selectListHost.isVisible(), false);
   });
 });
