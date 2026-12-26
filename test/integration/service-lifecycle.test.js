@@ -14,9 +14,7 @@ function session(id = "selected-session") {
 function execution(t, result = { status: "ok" }, accepted = true) {
   return {
     execute: t.mock.fn(
-      ((value) => () => {
-        return Promise.resolve(value);
-      })({
+      globalThis.mockResult.resolve({
         accepted,
         done: Promise.resolve(result),
       }),
@@ -112,11 +110,7 @@ describe("standalone prompt service ownership", () => {
     selected.generation = 4;
     const { promise, resolve } = Promise.withResolvers();
     const execute = {
-      execute: t.mock.fn(
-        ((value) => () => {
-          return value;
-        })(promise),
-      ),
+      execute: t.mock.fn(globalThis.mockResult.value(promise)),
     };
     const kernelEdge = provide("jupyter.kernel", { getActiveKernel: () => selected });
     const executionEdge = provide("jupyter.execution", execute);
@@ -175,9 +169,7 @@ describe("standalone prompt service ownership", () => {
     let finish;
     const execute = {
       execute: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })({
+        globalThis.mockResult.resolve({
           accepted: true,
           done: new Promise((resolve) => {
             finish = resolve;

@@ -18,22 +18,11 @@ describe("prompt history across workspace windows", () => {
     const local = { id: "local", generation: 3, isDestroyed: () => false };
     const global = { ...local, id: "other-window" };
     const provider = {
-      getActiveKernel: t.mock.fn(
-        ((value) => () => {
-          return value;
-        })(global),
-      ),
-      getKernelForItem: t.mock.fn(
-        (
-          (values) => () =>
-            values.shift()
-        )([local, null]),
-      ),
+      getActiveKernel: t.mock.fn(() => global),
+      getKernelForItem: t.mock.fn(globalThis.mockResult.sequence([local, null])),
     };
     const execute = t.mock.fn(
-      ((value) => () => {
-        return Promise.resolve(value);
-      })({
+      globalThis.mockResult.resolve({
         accepted: true,
         done: Promise.resolve({ status: "ok" }),
       }),

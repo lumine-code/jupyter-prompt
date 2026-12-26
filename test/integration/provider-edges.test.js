@@ -35,9 +35,7 @@ describe("Jupyter prompt independent service edges", () => {
   function execution(t) {
     return {
       execute: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })({
+        globalThis.mockResult.resolve({
           accepted: true,
           done: Promise.resolve({ status: "ok" }),
         }),
@@ -61,11 +59,7 @@ describe("Jupyter prompt independent service edges", () => {
       };
       const retiring = {
         kernel: {
-          getActiveKernel: t.mock.fn(
-            ((value) => () => {
-              return value;
-            })(session("retiring-session")),
-          ),
+          getActiveKernel: t.mock.fn(globalThis.mockResult.value(session("retiring-session"))),
         },
         execution: execution(t),
       };
