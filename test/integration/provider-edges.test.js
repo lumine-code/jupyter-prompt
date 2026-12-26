@@ -101,7 +101,7 @@ describe("Jupyter prompt independent service edges", () => {
       assert.equal(live.execution.execute.mock.callCount(), 1);
       const [request] = live.execution.execute.mock.calls[0].arguments;
       assert.equal(request?.session, currentSession);
-      assert.ok(request?.generation === 0);
+      assert.equal(request?.generation, 0);
       assert.equal(request?.code, "6 * 7");
       assert.equal(panel.history[0]?.status, "ok");
     });
@@ -133,7 +133,7 @@ describe("Jupyter prompt independent service edges", () => {
         if (expectedExecution.execute.mock.callCount() > 0) {
           const request = expectedExecution.execute.mock.calls.at(-1).arguments[0];
           assert.equal(request.session, expectedSession);
-          assert.ok(request.generation === 0);
+          assert.equal(request.generation, 0);
           assert.equal(request.code, "6 * 7");
         }
         assert.equal(panel.history.length, 1);

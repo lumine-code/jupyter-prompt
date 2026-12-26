@@ -98,7 +98,7 @@ describe("standalone prompt service ownership", () => {
     assert.equal(execute.execute.mock.callCount(), 1);
     const [request] = execute.execute.mock.calls[0].arguments;
     assert.equal(request?.session, selected);
-    assert.ok(request?.generation === 0);
+    assert.equal(request?.generation, 0);
     assert.equal(request?.code, "work()");
     assert.deepEqual(
       panel.history.map(({ status }) => status),

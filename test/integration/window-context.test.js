@@ -45,10 +45,7 @@ describe("prompt history across workspace windows", () => {
       const panel = main.getPromptPanel();
       await panel.run("work()");
       await panel.run("no_local_kernel()");
-      assert.deepEqual(
-        provider.getKernelForItem.mock.calls.map((call) => call.arguments),
-        [[item], [item]],
-      );
+      assert.deepEqual(globalThis.callArgs(provider.getKernelForItem), [[item], [item]]);
       assert.equal(provider.getActiveKernel.mock.callCount(), 0);
       assert.equal(execute.mock.callCount(), 1);
       assert.equal(execute.mock.calls.at(0).arguments[0].session, local);

@@ -59,7 +59,7 @@ describe("Jupyter prompt panel", () => {
     assert.notEqual(panel.history[0].id, panel.history[1].id);
   });
 
-  it("returns to the prompt when a move steps off either end of the history", async () => {
+  it("returns to the prompt when a move steps off either end of the history", () => {
     globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     panel.selectListHost.show();
     panel.addToHistory("first");
